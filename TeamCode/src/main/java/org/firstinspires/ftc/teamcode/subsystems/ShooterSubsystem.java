@@ -31,7 +31,7 @@ public class ShooterSubsystem extends SubsystemBase{
     private double shooterTargetTps;
     private double turretTargetDegrees;
 
-    private boolean SHOOTER_INVERTED=false;
+    private boolean SHOOTER_INVERTED=true;
     private boolean TURRET_INVERTED=false;
 
 
