@@ -1,204 +1,109 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.Range;
 import com.seattlesolvers.solverslib.command.SubsystemBase;
-import com.seattlesolvers.solverslib.hardware.servos.ServoEx;
-import com.seattlesolvers.solverslib.hardware.motors.Motor;
 import com.seattlesolvers.solverslib.hardware.motors.MotorEx;
-
-
-import org.firstinspires.ftc.teamcode.automations.ShooterCalculations;
-import org.firstinspires.ftc.teamcode.tooling.HardwareMapNames;
-
-
-// TODO
-// SHOOTER REDESIGN
-// Active always tracks position and updates speed
-// Bang only activated when firing
-// Teleop toggles idle and such
-
-public class ShooterSubsystem extends SubsystemBase {
-    public MotorEx shooter1;
-    public MotorEx shooter2;
+import com.seattlesolvers.solverslib.hardware.motors.Motor;
+//at begining of opmode stop and reset encodre and then run withut encoder -Arjun
+public class ShooterSubsystem extends SubsystemBase{
+    private final MotorEx turretMotor;
+    private final MotorEx shooterMotor;
     private ShooterMotorState shooterMotorState;
-    private ShooterAngleState shooterAngleState;
+    private TurretMotorState turretMotorState;
 
-    private double distanceToGoal = 0; // cant be zero idfk why
+    public static final double SHOOTER_KS=0.15;
+    public static final double SHOOTER_KV=0.00033;
+    public static final double SHOOTER_KP=0.0025;
 
-    public static double kS = 0.06;
-    public static double kV = 0.00035;
-    public static double kP = 0.001;
-    public double idlePower = 0.4;
+    public static final double SHOOTER_IDLE_POWER=0.2;
 
-    private final ServoEx angleServo;
+    public static final double TURRET_KP=0.0;
+    public static final double TURRET_KD=0.0;
+    public static final double TURRET_KS=0.0;
+    private static final double TICKS_PER_REV=28.0;
+    private static final double TURRET_GEAR_RATIO=30.0/90.0;
+    private static final double TURRET_DEAD_ZONE_DEGREES=10.0;
+    private static final double TURRET_MAX_DEGREES=360.0-TURRET_DEAD_ZONE_DEGREES;
 
-    private double localAngle = 35;
-    private double localTargetTps = 1150;
+    private double shooterTargetTps;
+    private double turretTargetDegrees;
 
-    private double targetTps;
+    private boolean SHOOTER_INVERTED=false;
+    private boolean TURRET_INVERTED=false;
 
-    public enum ShooterMotorState {
+
+    private enum ShooterMotorState{
         ACTIVE,
         IDLE,
-        MAX,
-        UNPOWERED,
-        BANG
+        UNPOWERED
+    }
+    private enum TurretMotorState{
+        ACTIVE
     }
 
-    public enum ShooterAngleState {
-        AUTO,
-        MANUAL
+    public ShooterSubsystem(HardwareMap hardwareMap){
+        shooterMotor=new MotorEx(hardwareMap,"SHOOTER_MOTOR",MotorEx.GoBILDA.BARE);
+        shooterMotor.setRunMode(MotorEx.RunMode.RawPower);
+        shooterMotor.setZeroPowerBehavior(Motor.ZeroPowerBehavior.FLOAT);
+        shooterMotor.setInverted(SHOOTER_INVERTED);
+
+        turretMotor=new MotorEx(hardwareMap,"TURRET_MOTOR",Motor.GoBILDA.BARE);
+        turretMotor.setRunMode(MotorEx.RunMode.RawPower);
+        turretMotor.setZeroPowerBehavior(Motor.ZeroPowerBehavior.BRAKE);
+        turretMotor.setInverted(TURRET_INVERTED);//L/R
+
+        shooterTargetTps=0;
+        turretTargetDegrees=0;//may not b neeedded
+
     }
-
-    public ShooterSubsystem(HardwareMap hardwareMap) {
-        shooter1 = new MotorEx(hardwareMap, HardwareMapNames.SHOOTER_MOTOR_1, Motor.GoBILDA.BARE);
-        shooter2 = new MotorEx(hardwareMap, HardwareMapNames.SHOOTER_MOTOR_2, Motor.GoBILDA.BARE);
-
-        shooter1.setRunMode(Motor.RunMode.RawPower);
-        shooter1.setZeroPowerBehavior(Motor.ZeroPowerBehavior.FLOAT);
-        shooter1.setInverted(true);
-
-        shooter2.setRunMode(Motor.RunMode.RawPower);
-        shooter2.setZeroPowerBehavior(Motor.ZeroPowerBehavior.FLOAT);
-
-        setShooterMotorState(ShooterMotorState.IDLE);
-        setTargetTps(0);
-
-        // Preserve the copied 0–365 range; calibrate it for the actual shooter servo.
-        angleServo = new ServoEx(hardwareMap, HardwareMapNames.SHOOTER_SERVO, 0, 365);
-        setAngle(5);
-        setShooterAngleState(ShooterAngleState.AUTO);
-    }
-
     @Override
-    public void periodic() {
-        if (shooterMotorState == ShooterMotorState.ACTIVE) {
+    public void periodic(){
+        if(shooterMotorState==ShooterMotorState.ACTIVE){
             double output = 0;
-
-            output += kS * Math.signum(targetTps);
-
-            output += kV * targetTps;
-
-            output += kP * getError();
-
+            output += SHOOTER_KS * Math.signum(shooterTargetTps);
+            output += SHOOTER_KV * shooterTargetTps;
+            output += SHOOTER_KP * getShooterError();
             output = Range.clip(output, -1.0, 1.0);
-
-            shooter1.set(output);
-            shooter2.set(output);
+            shooterMotor.set(output);
         }
-        else if (shooterMotorState == ShooterMotorState.IDLE) {
-            shooter1.set(idlePower);
-            shooter2.set(idlePower);
+        else if(shooterMotorState==ShooterMotorState.IDLE){
+            shooterMotor.set(SHOOTER_IDLE_POWER);
         }
-        else if (shooterMotorState == ShooterMotorState.UNPOWERED) {
-            shooter1.set(0);
-            shooter2.set(0);
-        }
-        else if (shooterMotorState == ShooterMotorState.MAX) {
-            shooter1.set(1.0);
-            shooter2.set(1.0);
-        }
-        else if (shooterMotorState == ShooterMotorState.BANG) {
-            if (getError() > 0) {
-                shooter1.set(1.0);
-                shooter2.set(1.0);
-            } else if (getError() < 0) {
-                shooter1.set(0);
-                shooter2.set(0);
-            }
+        else if(shooterMotorState==ShooterMotorState.UNPOWERED){
+            shooterMotor.set(0);
         }
 
-        if (shooterAngleState == ShooterAngleState.AUTO) {
-            setAngle(ShooterCalculations.getAngle(distanceToGoal));
+        if(turretMotorState==TurretMotorState.ACTIVE){
+            double output=0;
+            output+=TURRET_KS*Math.signum(getTurretError());
+            output+=TURRET_KP*getTurretError();//CHANGE SO TURRET DOESNT KILL ITSELF
+            output-=TURRET_KD*getTurretDegreesPerSec();
+            output=Range.clip(output,-1.0,1.0);
+            turretMotor.set(output);
         }
-    }
 
-    public void updateDistanceToGoal(double distanceToGoal) {
-        this.distanceToGoal = distanceToGoal;
     }
+    public void setShooterTargetTps(double targetTps){this.shooterTargetTps=targetTps;}
 
-    public void setTargetTps(double targetTps) {
-        this.targetTps = targetTps;
+    /**
+     *
+     * @param targetDegrees degrees (MUST BE <=360,>=0)
+     */
+    public void setTurretTargetDegrees(double targetDegrees){
+        if(targetDegrees>=(TURRET_DEAD_ZONE_DEGREES/2)+TURRET_MAX_DEGREES){this.turretTargetDegrees=0;}
+        else{this.turretTargetDegrees=Range.clip(targetDegrees,0,TURRET_MAX_DEGREES);}
     }
+    public void setShooterMotorState(ShooterMotorState shooterMotorState){this.shooterMotorState=shooterMotorState;}
+    public void setTurretMotorState(TurretMotorState turretMotorState){this.turretMotorState=turretMotorState;}
+    private double ticksToDegrees(double ticks){return (ticks/TICKS_PER_REV)*TURRET_GEAR_RATIO*360.0;}
+    private double getTurretMotorTicks(){return turretMotor.getCurrentPosition();}//add somethng?
+    private double getShooterTps(){return shooterMotor.getVelocity();}
+    private double getTurretDegrees(){return ticksToDegrees(getTurretMotorTicks());}
+    private double getTurretDegreesPerSec(){return (turretMotor.getVelocity()/TICKS_PER_REV)*TURRET_GEAR_RATIO*360.0;}
+    private double getShooterError(){return shooterTargetTps-getShooterTps();}
+    private double getTurretError(){return turretTargetDegrees-getTurretDegrees();}//CHANGE SO TURRET DOESNT KILL ITSELF
 
-    public void setAngle(double angle) {
-        if (angle < 0) {
-            angleServo.set(0);
-        } else if (angle > 365) {
-            angleServo.set(365);
-        } else {
-            angleServo.set(angle);
-        }
-    }
-
-    public double getAngle() {
-        return angleServo.get();
-    }
-
-    public double getTargetTps() {
-        return targetTps;
-    }
-
-    public double getCurrentTps() {
-        return shooter1.getCorrectedVelocity();
-    }
-
-    public ShooterMotorState getShooterMotorState() {
-        return shooterMotorState;
-    }
-
-    public void setShooterMotorState(ShooterMotorState shooterMotorState) {
-        this.shooterMotorState = shooterMotorState;
-    }
-
-    public ShooterAngleState getShooterAngleState() {
-        return shooterAngleState;
-    }
-
-    public void setShooterAngleState(ShooterAngleState shooterAngleState) {
-        this.shooterAngleState = shooterAngleState;
-    }
-
-    public double getError() {
-        // uhhhhhhhh hmmmm
-        if (shooterMotorState == ShooterMotorState.IDLE || shooterMotorState == ShooterMotorState.MAX || shooterMotorState == ShooterMotorState.UNPOWERED) return 0;
-        else return targetTps - getCurrentTps();
-    }
-
-    @Deprecated
-    public static void setkP(double kP) {
-        ShooterSubsystem.kP = kP;
-    }
-
-    public void setLocal() {
-        setShooterMotorState(ShooterMotorState.ACTIVE);
-        setShooterAngleState(ShooterAngleState.MANUAL);
-        targetTps = localTargetTps;
-        angleServo.set(localAngle);
-    }
-
-    public void setLocalTargetTps(double localTargetTps) {
-        this.localTargetTps = localTargetTps;
-        setLocal();
-    }
-
-    public void setLocalAngle(double localAngle) {
-        if (localAngle < 0) {
-            this.localAngle = 0;
-        } else if (localAngle > 365) {
-            this.localAngle = 365;
-        } else {
-            this.localAngle = localAngle;
-        }
-        setLocal();
-    }
-
-    public double getLocalTargetTps() {
-        return localTargetTps;
-    }
-
-    public double getLocalAngle() {
-        return localAngle;
-    }
 }
