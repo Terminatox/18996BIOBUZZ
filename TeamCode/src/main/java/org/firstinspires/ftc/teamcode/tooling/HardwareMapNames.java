@@ -8,9 +8,8 @@ package org.firstinspires.ftc.teamcode.tooling;
  */
 public class HardwareMapNames {
 
-    public static String SHOOTER_MOTOR_1 = "shooterMotor1";
-    public static String SHOOTER_MOTOR_2 = "shooterMotor2";
-    public static String SHOOTER_SERVO = "shooterServo";
+    public static String SHOOTER_MOTOR = "shooterMotor";
+    public static String TURRET_MOTOR = "turretMotor";
 
     public static String INTAKE_MOTOR = "intakeMotor";
     public static String TRANSFER_MOTOR = "transferMotor";

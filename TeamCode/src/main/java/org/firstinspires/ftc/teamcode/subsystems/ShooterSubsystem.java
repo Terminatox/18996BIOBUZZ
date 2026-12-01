@@ -7,6 +7,9 @@ import com.qualcomm.robotcore.util.Range;
 import com.seattlesolvers.solverslib.command.SubsystemBase;
 import com.seattlesolvers.solverslib.hardware.motors.MotorEx;
 import com.seattlesolvers.solverslib.hardware.motors.Motor;
+
+import org.firstinspires.ftc.teamcode.tooling.HardwareMapNames;
+
 //at begining of opmode stop and reset encodre and then run withut encoder -Arjun
 public class ShooterSubsystem extends SubsystemBase{
     private final MotorEx turretMotor;
@@ -45,12 +48,12 @@ public class ShooterSubsystem extends SubsystemBase{
     }
 
     public ShooterSubsystem(HardwareMap hardwareMap){
-        shooterMotor=new MotorEx(hardwareMap,"SHOOTER_MOTOR",MotorEx.GoBILDA.BARE);
+        shooterMotor=new MotorEx(hardwareMap, HardwareMapNames.SHOOTER_MOTOR,MotorEx.GoBILDA.BARE);
         shooterMotor.setRunMode(MotorEx.RunMode.RawPower);
         shooterMotor.setZeroPowerBehavior(Motor.ZeroPowerBehavior.FLOAT);
         shooterMotor.setInverted(SHOOTER_INVERTED);
 
-        turretMotor=new MotorEx(hardwareMap,"TURRET_MOTOR",Motor.GoBILDA.BARE);
+        turretMotor=new MotorEx(hardwareMap,HardwareMapNames.TURRET_MOTOR,MotorEx.GoBILDA.BARE);
         turretMotor.setRunMode(MotorEx.RunMode.RawPower);
         turretMotor.setZeroPowerBehavior(Motor.ZeroPowerBehavior.BRAKE);
         turretMotor.setInverted(TURRET_INVERTED);//L/R
